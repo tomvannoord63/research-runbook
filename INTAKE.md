@@ -51,7 +51,7 @@ Marked **[$]** = added at tier 3, when iterations cost money. Skip at tier 1.
 ## Human understanding
 
 28. **Who is the owner?** One named person who can explain, for every accepted result, why the evidence supports it and what would change their mind. "The team" is not an answer.
-29. **How many unreviewed experiments may pile up before the loop stops?** This sets `REVIEW_LIMIT`. Reasonable starts: 10 at tier 1, 3 at tier 2, 1 at tier 3. Pick what the owner will really read, not what keeps the GPU busy.
+29. **How many unreviewed claims may pile up before the loop stops?** This sets `REVIEW_LIMIT`. Reasonable starts: 10 at tier 1, 3 at tier 2, 1 at tier 3. Pick what the owner will really read, not what keeps the GPU busy.
 30. **What does the owner not understand yet that the project depends on?** List it under Open Questions. The agent should explain those parts first and most carefully.
 
 ---

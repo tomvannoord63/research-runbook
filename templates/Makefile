@@ -38,10 +38,11 @@ TRAIN         ?= train.py
 EVAL          ?= evaluate.py
 PROBE         ?= probe.py
 
-# How many experiments may await the owner's review before `make exp` refuses to launch.
-# 1 = review every run before the next. The owner sets this; the agent never overrides it.
+# How many claims (or results not yet tied to a claim) may await the owner's review before
+# exp, eval and probe refuse to launch. The owner sets this; the agent never overrides it.
 REVIEW_LIMIT  ?= 3
 HLOG          ?= hypothesis_log.md
+RUNS          ?= runs.log
 
 WANDB_FLAG := $(if $(filter 1,$(WANDB)),--wandb --wandb-project $(WANDB_PROJECT) --wandb-name $(EXP),)
 MAKE_Q     := $(MAKE) -s --no-print-directory
@@ -91,32 +92,44 @@ define require_log
 endef
 
 # --- human review ------------------------------------------------------------------
-# An experiment counts as reviewed only when its entry has BOTH a filled-in
-# "**Review**: REVIEWED <name> <date>" and an "**Owner account**:" with text on that line.
-# Anything else, including a missing field, is unreviewed.
-define UNREVIEWED
-awk 'function flush() { if (entry != "" && !(rev && acct)) print "    " entry; entry = "" } \
-  /^(## |### |---)/ { flush() } \
-  /^### Experiment [0-9]/ { entry = substr($$0, 5); rev = 0; acct = 0 } \
-  /^\*\*Review\*\*: REVIEWED [^ []/ { rev = 1 } \
-  /^\*\*Owner account\*\*: *[^ []/ { acct = 1 } \
-  END { flush() }' "$(HLOG)"
+# review.awk decides what counts; its header has the rules. Any error reading the log is
+# a refusal, never a pass.
+REVIEW = awk -v runs="$(RUNS)" -f review.awk "$(HLOG)"
+
+review: ## Claims and results awaiting the owner, plus runs nobody logged
+	@test -f "$(HLOG)" || { echo "  no $(HLOG)"; exit 1; }
+	@out=$$($(REVIEW)) || exit 1; \
+	 show() { \
+	   rows=$$(printf '%s\n' "$$out" | awk -F'\t' -v k="$$1" '$$1 == k { print "    " $$2 }'); \
+	   if [ -n "$$rows" ]; then echo "  $$2"; echo "$$rows"; fi; }; \
+	 n=$$(printf '%s\n' "$$out" | grep -c "^COUNT" || true); \
+	 old=$$(printf '%s\n' "$$out" | grep -c "^OLDENTRY" || true); \
+	 echo "  Awaiting owner review: $$n (runs stop at $(REVIEW_LIMIT))"; \
+	 show COUNT "Counted:"; \
+	 show OLD "Older claims, provisional, not counted:"; \
+	 if [ "$$old" -gt 0 ]; then echo "  Older entries with no reviewed claim: $$old"; fi; \
+	 show UNLOGGED "Launched, but not on any **Runs** line in the log:"; \
+	 show NORESULT "Marked NO RESULT by the agent:"; \
+	 show APPROVED "Launched past the limit with the owner's approval:"
+
+review-check: ## Non-zero exit at REVIEW_LIMIT. Runs before exp, eval and probe
+	@test -f "$(HLOG)" || { echo "  no $(HLOG)"; exit 1; }
+	@out=$$($(REVIEW)) || { echo "  Can't read $(HLOG). Not launching."; exit 1; }; \
+	 n=$$(printf '%s\n' "$$out" | grep -c "^COUNT" || true); \
+	 if [ "$$n" -lt "$(REVIEW_LIMIT)" ]; then exit 0; fi; \
+	 if [ -n "$${APPROVED:-}" ]; then echo "  Past the review limit, approved: $$APPROVED"; exit 0; fi; \
+	 echo ""; echo "  $$n awaiting review, limit $(REVIEW_LIMIT). Not launching."; \
+	 printf '%s\n' "$$out" | awk -F'\t' '$$1 == "COUNT" { print "    " $$2 }'; \
+	 echo "  The owner reviews these in $(HLOG), or approves this one run:"; \
+	 echo "  APPROVED=\"why it is needed\" (owner's decision only, recorded in $(RUNS))"; \
+	 echo ""; exit 1
+
+# Every launch is recorded, so a result that never reached the log still shows up in
+# `make review`. APPROVED is read from the environment to survive quotes in the reason.
+define record
+	@printf '%s kind=%s exp=%s%s\n' "$$(date +%F)" $(1) "$(EXP)" \
+	  "$${APPROVED:+ approved=$$(printf '%s' "$$APPROVED" | tr '\n' ' ')}" >> "$(RUNS)"
 endef
-
-review: ## Experiments still waiting for the owner's review
-	@test -f "$(HLOG)" || { echo "  no $(HLOG)"; exit 1; }
-	@out=$$($(UNREVIEWED)) || exit 1; \
-	 if [ -z "$$out" ]; then echo "  Awaiting owner review: none"; exit 0; fi; \
-	 echo "  Awaiting owner review (make exp stops at $(REVIEW_LIMIT)):"; echo "$$out"
-
-review-check: ## Non-zero exit once REVIEW_LIMIT experiments are unreviewed. Runs before exp
-	@test -f "$(HLOG)" || { echo "  no $(HLOG)"; exit 1; }
-	@out=$$($(UNREVIEWED)) || exit 1; \
-	 n=$$(printf '%s' "$$out" | grep -c . || true); \
-	 [ "$$n" -lt "$(REVIEW_LIMIT)" ] || { \
-	   echo ""; echo "  $$n unreviewed, limit $(REVIEW_LIMIT). Not launching."; echo "$$out"; \
-	   echo "  The owner reviews these in $(HLOG) before the next full run."; \
-	   echo ""; exit 1; }
 
 # --- running -----------------------------------------------------------------------
 # Launch these from the agent with the Bash tool and run_in_background:true — never with
@@ -124,6 +137,7 @@ review-check: ## Non-zero exit once REVIEW_LIMIT experiments are unreviewed. Run
 
 exp: guard-EXP review-check ## Full run. make exp EXP=<name> [WANDB=1]
 	$(call require,$(TRAIN),The training entry point.)
+	$(call record,exp)
 	@$(MAKE) --no-print-directory monitor-cmd EXP=$(EXP)
 	$(PY) -u $(TRAIN) --exp $(EXP) $(WANDB_FLAG) $(ARGS) 2>&1 | tee $(LOG)
 
@@ -132,14 +146,16 @@ smoke: guard-EXP ## Cheap sanity run. Always before exp. Checks crash AND diagno
 	@$(MAKE) --no-print-directory monitor-cmd EXP=$(EXP)
 	$(PY) -u $(TRAIN) --exp $(EXP) --smoke $(ARGS) 2>&1 | tee $(LOG)
 
-probe: guard-EXP ## Diagnostics only, no training
+probe: guard-EXP review-check ## Diagnostics only, no training
 	$(call require,$(PROBE),Diagnostic probe over the fixed probe set.)
+	$(call record,probe)
 	@$(MAKE) --no-print-directory monitor-cmd EXP=$(EXP)
 	$(PY) -u $(PROBE) --exp $(EXP) $(ARGS) 2>&1 | tee $(LOG)
 
-eval: guard-EXP ## Evaluate a checkpoint. make eval EXP=<name> CKPT=<path>
+eval: guard-EXP review-check ## Evaluate a checkpoint. make eval EXP=<name> CKPT=<path>
 	$(call require,$(EVAL),Evaluation harness.)
 	@test -n "$(CKPT)" || { echo "CKPT is required"; exit 1; }
+	$(call record,eval)
 	$(PY) -u $(EVAL) --exp $(EXP) --checkpoint $(CKPT) $(ARGS) 2>&1 | tee $(LOG)
 
 monitor-cmd: guard-EXP ## Print the log path and the Monitor command for a run
@@ -230,14 +246,26 @@ selftest: ## Verify the log contract parses and that gates fail closed. Setup st
 	 if $(MAKE_Q) gates-exp EXP=selftest-badverdict >/dev/null 2>&1; \
 	   then say 1 "gates-exp exits non-zero on an unrecognized verdict"; \
 	   else say 0 "gates-exp exits non-zero on an unrecognized verdict"; fi; \
-	 printf '%s\n' "### Experiment 1 — done" "**Review**: REVIEWED Ada 2026-01-01" "**Owner account**: because" \
-	   "### Experiment 2 — no account" "**Review**: REVIEWED Ada 2026-01-01" "**Owner account**:" \
-	   "### Experiment 3 — pending" "**Review**: PENDING" "---" > "$$base-review.log"; \
-	 if $(MAKE_Q) review-check HLOG="$$base-review.log" REVIEW_LIMIT=2 >/dev/null 2>&1; \
-	   then say 1 "review-check blocks at the limit; REVIEWED without an account is unreviewed"; \
-	   else say 0 "review-check blocks at the limit; REVIEWED without an account is unreviewed"; fi; \
-	 $(MAKE_Q) review-check HLOG="$$base-review.log" REVIEW_LIMIT=3 >/dev/null 2>&1; \
-	   say $$? "review-check allows runs under the limit; reviewed entries clear"; \
+	 printf '%s\n' \
+	   "### Note — older work" "FINAL_RESULT: x=1" "<!-- REVIEW STARTS HERE -->" \
+	   "### Experiment 1 — signed" "**Review**: REVIEWED Ada 2026-01-01" "**Owner account**: because" \
+	   "### Experiment 2 — signed, no account" "**Review**: REVIEWED Ada 2026-01-01" "**Owner account**:" \
+	   "### Note — clean rerun, no fields" "FINAL_RESULT: x=1" \
+	   "### Note — says no result, has one" "GATE: a verdict=PASS" "**Review**: NO RESULT" \
+	   "### Note — really no result" "**Review**: NO RESULT" \
+	   "### Claim C1 — signed for one entry, has two" "**Review**: REVIEWED Ada 2026-01-01 entries=1" "**Owner account**: because" \
+	   "### Claim C2 — signed for its one entry" "**Review**: REVIEWED Ada 2026-01-01 entries=1" "**Owner account**: because" \
+	   "### Eval a" "**Claim**: C1" "### Eval b" "**Claim**: C1, C2" > "$$base-review.log"; \
+	 rcheck() { $(MAKE_Q) review-check HLOG="$$base-review.log" RUNS= APPROVED="$$2" REVIEW_LIMIT=$$1 >/dev/null 2>&1; }; \
+	 if rcheck 4 ""; then t=1; else t=0; fi; \
+	   say $$t "review-check blocks at the limit, counting notes, evals and reopened claims"; \
+	 rcheck 5 ""; \
+	   say $$? "review-check ignores signed, older and result-free entries"; \
+	 rcheck 4 "owner's reason"; \
+	   say $$? "review-check lets through a run the owner approved"; \
+	 printf '%s\n' '```' >> "$$base-review.log"; \
+	 if rcheck 99 ""; then t=1; else t=0; fi; \
+	   say $$t "review-check blocks when the log can't be read reliably"; \
 	 if git check-ignore -q hypothesis_log.md 2>/dev/null; \
 	   then say 0 "hypothesis_log.md is gitignored"; \
 	   else say 1 "hypothesis_log.md is gitignored"; fi; \

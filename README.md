@@ -25,7 +25,7 @@ The loop shape comes from Karpathy's autoresearch work. Everything on top of it 
 | `CONVENTIONS.md` | The log-line contract — `FINAL_RESULT:`, `GATE:`, `*_DIAG:`. The load-bearing piece. |
 | `INTAKE.md` | Questions to answer before writing code. Have the agent answer them with you. |
 | `LESSONS.md` | Failure modes of the loop itself, accumulated. Distinct from your project's failure modes. |
-| `templates/` | `CLAUDE.md`, `hypothesis_log.md`, `Makefile`, `gitignore` — copy and fill. |
+| `templates/` | `CLAUDE.md`, `hypothesis_log.md`, `Makefile`, `review.awk`, `gitignore` — copy and fill. |
 | `Makefile` | `make init` scaffolds a project out of `templates/`; `make selftest` verifies them. |
 
 ## Quickstart
@@ -52,7 +52,7 @@ Everything else is negotiable. The first four make it a loop rather than a serie
 2. **Every run prints machine-parseable results.** The agent greps; it does not interpret prose it wrote earlier.
 3. **Every verdict is KEEP or DISCARD, written down before moving on.** Including — especially — the failures. `Ruled Out` is what stops session 9 from re-running session 3's dead end.
 4. **Never block on `sleep`.** Background the run, set a Monitor, and use the wait to plan the next experiment.
-5. **No result is accepted until its owner can explain it.** The agent writes each entry to be checked. The owner records, in their own words, why the evidence holds and what would change their mind. `make exp` refuses to launch once too many entries are unreviewed.
+5. **No result is accepted until its owner can explain it.** The agent groups results into claims written to be checked. The owner records, in their own words, why the evidence holds and what would change their mind. Training, evaluation and probe runs refuse to launch once too many claims are unreviewed.
 
 ## Provenance
 

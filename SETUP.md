@@ -36,7 +36,7 @@ Write the answers into `CLAUDE.md` as you go.
 
 ---
 
-## Step 3 — Create the four files
+## Step 3 — Create the files
 
 From the kit:
 
@@ -44,11 +44,18 @@ From the kit:
 make init PROJECT=<name> DEST=/path/to/your-project
 ```
 
-That copies the four templates, substitutes `PROJECT` into the Makefile and the log header, appends `templates/gitignore`, and runs `git check-ignore` on `hypothesis_log.md`.
+That copies the templates, substitutes `PROJECT` into the Makefile and the log header, appends `templates/gitignore`, and runs `git check-ignore` on `hypothesis_log.md`.
 
 **If that check fails, `init` stops.** It has to. The KEEP/DISCARD workflow reverts failed experiments with `git restore`; a tracked log gets reverted along with the code, deleting the record of *why* you discarded it. That is the one failure the setup cannot let you walk past.
 
-`init` never overwrites. If `CLAUDE.md`, `hypothesis_log.md` or `Makefile` already exists in `DEST`, it stops before creating anything — it does not fill in the missing ones. Move the existing file aside, run `init`, then merge yours back in. Everything except `PROJECT` has a working default.
+`init` never overwrites. If `CLAUDE.md`, `hypothesis_log.md`, `Makefile` or `review.awk` already exists in `DEST`, it stops before creating anything — it does not fill in the missing ones. Move the existing file aside, run `init`, then merge yours back in. Everything except `PROJECT` has a working default.
+
+**Adding owner review to a project already under way.** Back up `hypothesis_log.md` first, since git can't restore it. Then:
+
+1. Copy `review.awk`, add `runs.log` to `.gitignore`, and merge the review parts of the Makefile and `CLAUDE.md`.
+2. Put `<!-- REVIEW STARTS HERE -->` on its own line after the last old entry. Work above it is listed as provisional but doesn't count toward the limit. Don't raise `REVIEW_LIMIT` to fit the backlog: every old entry you review would then make room for a new unreviewed one.
+3. Have the agent group the old entries into claims, written above that line. Review a couple a week, starting with the ones your next experiments depend on. New evidence on an old claim makes it count again.
+4. Run `make review` and check that the list matches what you expect.
 
 ---
 
@@ -108,9 +115,10 @@ Targets, and what each is for:
 |---|---|
 | `make selftest` | 0 — verify the harness before the first run (step 7) |
 | `make brief` | 1 — Current Best / Ruled Out / Open Questions |
-| `make review` | 10 — experiments awaiting the owner |
+| `make review` | 10 — claims and results awaiting the owner, and runs nobody logged |
 | `make smoke EXP=<n>` | 4 — cheap sanity run, always before `exp` |
-| `make exp EXP=<n>` | 5 — the run; refuses once `REVIEW_LIMIT` experiments are unreviewed |
+| `make exp EXP=<n>` | 5 — the run; refuses once `REVIEW_LIMIT` claims are unreviewed |
+| `make eval` / `make probe` | 5 — same check as `exp`; evaluations produce claims too |
 | `make monitor-cmd EXP=<n>` | 5 — reprint the Monitor command |
 | `make gates-exp EXP=<n>` | 7 — every gate + verdict, non-zero exit on any FAIL |
 | `make status-exp` / `result-exp` / `diag-exp` | 7 — inspection |
@@ -132,7 +140,8 @@ It synthesizes a log containing every line format in the contract — using *you
 - `diag-exp` extracts your `<DOMAIN>_DIAG:` lines
 - `gates-exp` counts PASS and FAIL correctly, and **exits non-zero** when a gate fails
 - `gates-exp` **also exits non-zero** on a missing log, on a log with no `GATE:` lines, and on a verdict that is neither PASS nor FAIL
-- `review-check` blocks at `REVIEW_LIMIT`, and an entry marked REVIEWED with no owner account still counts as unreviewed
+- `review-check` blocks at `REVIEW_LIMIT`, counting results whatever their heading, signatures with no owner account, and claims that gained entries since they were signed
+- `review-check` lets an approved run through, and blocks if it can't read the log
 - `hypothesis_log.md` is gitignored
 
 Non-zero exit if any check fails, so it drops straight into CI.
@@ -155,7 +164,7 @@ Every parsing bug you find here is one you would otherwise have found at the end
 7. Collect. make gates-exp
 8. Append to hypothesis_log.md
 9. KEEP → commit. DISCARD → git restore
-10. Repeat, until REVIEW_LIMIT entries await review. Then the owner reviews
+10. Repeat, until REVIEW_LIMIT claims await review. Then the owner reviews
 ```
 
 **Step 5, mechanically** (Claude Code):
@@ -168,19 +177,19 @@ Every parsing bug you find here is one you would otherwise have found at the end
 
 **Step 9 is not optional and is the step people drop.** The log is gitignored precisely so `git restore` can throw away a failed experiment's code while the record of why survives. Skip the write-up and you have thrown away the only durable output of a failed run.
 
-**Step 10 is where a person catches up with the loop.** For each pending entry, the owner:
+**Step 10 is where a person catches up with the loop.** For each pending claim, the owner:
 
-1. Reads **Explanation**, then follows **Check it yourself** to the evidence, including the samples.
-2. Writes **Owner account** in their own words: why the evidence supports the verdict, and what would change their mind.
-3. Sets **Review** to `REVIEWED <name> <date>`.
+1. Reads **Explanation** and **Evidence against**, then opens at least one raw result, not only the summary. The grouping is the agent's interpretation, so ask what was left out.
+2. Closes the explanation and writes **Owner account** in their own words: why the evidence supports the verdict, and what would change their mind.
+3. Sets **Review** to `REVIEWED <name> <date> entries=<n>`, with the entry count from `make review`. Later entries reopen the claim.
 
-If you can't write step 2, don't sign. Tell the agent what is unclear; the entry stays pending. Don't ask the agent to draft the account, because writing it is how you find out whether you understood.
+If you can't write step 2, don't sign. Tell the agent what is unclear; the claim stays pending. If one more run would settle it, approve that run with `APPROVED="why"`. Don't ask the agent to draft the account, because writing it is how you find out whether you understood.
 
 **Before a result moves to a more expensive phase**, present the evidence and take questions from someone with relevant expertise. If nobody is available, have the agent question you. Log the answers, and carry anything you couldn't answer into Open Questions.
 
 **Every few experiments, do some of the research yourself.** Write the hypothesis, or fill in **Owner prediction** before you see the result. A wrong prediction shows you where your understanding is thin, and the practice keeps your judgment sharp enough to review the rest.
 
-The agent can keep working between reviews, so this costs autonomy only when understanding falls behind. If you keep hitting the limit, slow the loop or ask for clearer entries before you raise it. The check can't tell who typed the review; it relies on the rules in `CLAUDE.md` and on the owner being honest.
+The agent can keep working between reviews, so this costs autonomy only when understanding falls behind. If you keep hitting the limit, slow the loop or ask for clearer claims before you raise it. Two claims reviewed properly beat six signed. The check can't tell who typed the review and can't see runs launched outside `make`; it relies on the rules in `CLAUDE.md` and on the owner being honest.
 
 ---
 
