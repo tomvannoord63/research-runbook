@@ -91,9 +91,9 @@ after is upside.]
 make selftest                  # verify the log contract parses; gates fail closed
 make brief                     # Current Best / Ruled Out / Open Questions / awaiting review
 make review                    # claims and results awaiting the owner; runs never logged
-make smoke EXP=<name>          # cheap sanity run — always before exp
+make smoke EXP=<name>          # cheap sanity run — always before exp; logs as <name>-smoke
 make exp EXP=<name> WANDB=1    # full run
-make eval EXP=<name> CKPT=<p>  # evaluate; use a new EXP each time or the log is overwritten
+make eval EXP=<name> CKPT=<p>  # evaluate; refuses to overwrite an earlier log
 make monitor-cmd EXP=<name>    # reprint log path + Monitor command
 make gates-exp EXP=<name>      # every gate + verdict; non-zero exit if any FAIL
 make status-exp / result-exp / diag-exp EXP=<name>
@@ -249,6 +249,9 @@ cannot explain is not finished**, however good the number is.
 - **Grouping is an interpretation too.** List every entry that bears on a claim, especially
   those that cut against it. If an entry fits no claim, leave it unattached rather than
   stretching one to cover it.
+- **If you cite it, script it.** Quick looks at existing output are fine anywhere. A number
+  that goes into an entry or claim comes from a committed script run through `make`
+  (`make eval EVAL=<script> EXP=<name> CKPT=<path>`), so the owner can regenerate it.
 - **Prefer work that can be checked.** Between two approaches with similar expected results,
   take the one the owner can verify more easily. If you choose the opaque one, say what
   understanding it costs.

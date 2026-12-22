@@ -57,6 +57,8 @@ That copies the templates, substitutes `PROJECT` into the Makefile and the log h
 3. Have the agent group the old entries into claims, written above that line. Review a couple a week, starting with the ones your next experiments depend on. New evidence on an old claim makes it count again.
 4. Run `make review` and check that the list matches what you expect.
 
+Do this between runs. A queued `make` command reads the Makefile when it starts, so the new check applies to it.
+
 ---
 
 ## Step 4 — Define the log-line contract
@@ -141,6 +143,7 @@ It synthesizes a log containing every line format in the contract — using *you
 - `gates-exp` counts PASS and FAIL correctly, and **exits non-zero** when a gate fails
 - `gates-exp` **also exits non-zero** on a missing log, on a log with no `GATE:` lines, and on a verdict that is neither PASS nor FAIL
 - `review-check` blocks at `REVIEW_LIMIT`, counting results whatever their heading, signatures with no owner account, and claims that gained entries since they were signed
+- A run refuses to overwrite an earlier run's log
 - `review-check` lets an approved run through, and blocks if it can't read the log
 - `hypothesis_log.md` is gitignored
 

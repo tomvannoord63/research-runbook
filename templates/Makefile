@@ -42,7 +42,7 @@ PROBE         ?= probe.py
 # exp, eval and probe refuse to launch. The owner sets this; the agent never overrides it.
 REVIEW_LIMIT  ?= 3
 HLOG          ?= hypothesis_log.md
-RUNS          ?= runs.log
+RUN_RECORD    ?= runs.log
 
 WANDB_FLAG := $(if $(filter 1,$(WANDB)),--wandb --wandb-project $(WANDB_PROJECT) --wandb-name $(EXP),)
 MAKE_Q     := $(MAKE) -s --no-print-directory
@@ -94,7 +94,7 @@ endef
 # --- human review ------------------------------------------------------------------
 # review.awk decides what counts; its header has the rules. Any error reading the log is
 # a refusal, never a pass.
-REVIEW = awk -v runs="$(RUNS)" -f review.awk "$(HLOG)"
+REVIEW = awk -v runs="$(RUN_RECORD)" -f review.awk "$(HLOG)"
 
 review: ## Claims and results awaiting the owner, plus runs nobody logged
 	@test -f "$(HLOG)" || { echo "  no $(HLOG)"; exit 1; }
@@ -121,14 +121,23 @@ review-check: ## Non-zero exit at REVIEW_LIMIT. Runs before exp, eval and probe
 	 echo ""; echo "  $$n awaiting review, limit $(REVIEW_LIMIT). Not launching."; \
 	 printf '%s\n' "$$out" | awk -F'\t' '$$1 == "COUNT" { print "    " $$2 }'; \
 	 echo "  The owner reviews these in $(HLOG), or approves this one run:"; \
-	 echo "  APPROVED=\"why it is needed\" (owner's decision only, recorded in $(RUNS))"; \
+	 echo "  APPROVED=\"why it is needed\" (owner's decision only, recorded in $(RUN_RECORD))"; \
 	 echo ""; exit 1
+
+# tee would silently replace the earlier run's log, which is the evidence for whatever was
+# concluded from it. LOGDIR is part of the check, so a batch can be rerun under its own names.
+define fresh_log
+	@test ! -e "$(LOG)" || { \
+	  echo ""; echo "  $(LOG) already exists. Not overwriting it."; \
+	  echo "  Use a new EXP name, or to rerun under the same names, a new LOGDIR."; \
+	  echo ""; exit 1; }
+endef
 
 # Every launch is recorded, so a result that never reached the log still shows up in
 # `make review`. APPROVED is read from the environment to survive quotes in the reason.
 define record
 	@printf '%s kind=%s exp=%s%s\n' "$$(date +%F)" $(1) "$(EXP)" \
-	  "$${APPROVED:+ approved=$$(printf '%s' "$$APPROVED" | tr '\n' ' ')}" >> "$(RUNS)"
+	  "$${APPROVED:+ approved=$$(printf '%s' "$$APPROVED" | tr '\n' ' ')}" >> "$(RUN_RECORD)"
 endef
 
 # --- running -----------------------------------------------------------------------
@@ -137,17 +146,19 @@ endef
 
 exp: guard-EXP review-check ## Full run. make exp EXP=<name> [WANDB=1]
 	$(call require,$(TRAIN),The training entry point.)
+	$(call fresh_log)
 	$(call record,exp)
 	@$(MAKE) --no-print-directory monitor-cmd EXP=$(EXP)
 	$(PY) -u $(TRAIN) --exp $(EXP) $(WANDB_FLAG) $(ARGS) 2>&1 | tee $(LOG)
 
-smoke: guard-EXP ## Cheap sanity run. Always before exp. Checks crash AND diagnostic health
+smoke: guard-EXP ## Cheap sanity run, always before exp. Logs as <name>-smoke
 	$(call require,$(TRAIN),The training entry point.)
-	@$(MAKE) --no-print-directory monitor-cmd EXP=$(EXP)
-	$(PY) -u $(TRAIN) --exp $(EXP) --smoke $(ARGS) 2>&1 | tee $(LOG)
+	@$(MAKE) --no-print-directory monitor-cmd EXP=$(EXP)-smoke
+	$(PY) -u $(TRAIN) --exp $(EXP) --smoke $(ARGS) 2>&1 | tee $(LOGDIR)/$(PROJECT)-$(EXP)-smoke.log
 
 probe: guard-EXP review-check ## Diagnostics only, no training
 	$(call require,$(PROBE),Diagnostic probe over the fixed probe set.)
+	$(call fresh_log)
 	$(call record,probe)
 	@$(MAKE) --no-print-directory monitor-cmd EXP=$(EXP)
 	$(PY) -u $(PROBE) --exp $(EXP) $(ARGS) 2>&1 | tee $(LOG)
@@ -155,6 +166,7 @@ probe: guard-EXP review-check ## Diagnostics only, no training
 eval: guard-EXP review-check ## Evaluate a checkpoint. make eval EXP=<name> CKPT=<path>
 	$(call require,$(EVAL),Evaluation harness.)
 	@test -n "$(CKPT)" || { echo "CKPT is required"; exit 1; }
+	$(call fresh_log)
 	$(call record,eval)
 	$(PY) -u $(EVAL) --exp $(EXP) --checkpoint $(CKPT) $(ARGS) 2>&1 | tee $(LOG)
 
@@ -256,13 +268,16 @@ selftest: ## Verify the log contract parses and that gates fail closed. Setup st
 	   "### Claim C1 — signed for one entry, has two" "**Review**: REVIEWED Ada 2026-01-01 entries=1" "**Owner account**: because" \
 	   "### Claim C2 — signed for its one entry" "**Review**: REVIEWED Ada 2026-01-01 entries=1" "**Owner account**: because" \
 	   "### Eval a" "**Claim**: C1" "### Eval b" "**Claim**: C1, C2" > "$$base-review.log"; \
-	 rcheck() { $(MAKE_Q) review-check HLOG="$$base-review.log" RUNS= APPROVED="$$2" REVIEW_LIMIT=$$1 >/dev/null 2>&1; }; \
+	 rcheck() { $(MAKE_Q) review-check HLOG="$$base-review.log" RUN_RECORD= APPROVED="$$2" REVIEW_LIMIT=$$1 >/dev/null 2>&1; }; \
 	 if rcheck 4 ""; then t=1; else t=0; fi; \
 	   say $$t "review-check blocks at the limit, counting notes, evals and reopened claims"; \
 	 rcheck 5 ""; \
 	   say $$? "review-check ignores signed, older and result-free entries"; \
 	 rcheck 4 "owner's reason"; \
 	   say $$? "review-check lets through a run the owner approved"; \
+	 $(MAKE_Q) eval EXP=selftest CKPT=x EVAL=review.awk PY=true RUN_RECORD=/dev/null \
+	   HLOG="$$base-review.log" REVIEW_LIMIT=99 2>&1 | grep -q "already exists"; \
+	   say $$? "a run refuses to overwrite an earlier run's log"; \
 	 printf '%s\n' '```' >> "$$base-review.log"; \
 	 if rcheck 99 ""; then t=1; else t=0; fi; \
 	   say $$t "review-check blocks when the log can't be read reliably"; \
