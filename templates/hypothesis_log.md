@@ -21,6 +21,7 @@ Control / blind baseline:        NOT MEASURED
 Self-measured baseline:          NOT MEASURED
 Current best:                    NOT MEASURED
 Chosen [main axis]:              UNDECIDED
+Reviewed by owner:               NO — provisional
 ```
 
 Reference only — **do not gate against these**: [published numbers, with the reason they
@@ -34,12 +35,25 @@ are context rather than targets].
 **Phase**:
 **Hypothesis**: [specific predicted direction — not "try X" but "X will move Y in
 direction Z because W"]
+**Owner prediction**: [optional, owner only, written before the result is known]
 **Change**: [exact config/code change, one variable]
 **Result**: [paste the machine-parseable lines verbatim]
 **Gates**: [gate_id: PASS|FAIL for every gate this run touched]
 **Verdict**: KEEP / DISCARD
 **Interpretation**: [why did this happen? this is the part that outlasts the number]
 **Next**: [what this implies for the next run]
+**Explanation**: [3-5 sentences, plain language, for someone who has not read the code: what was done, what
+happened, why you think so, and the weakest link in that reasoning]
+**Check it yourself**: [the shortest path to the evidence: commands, file:line, 2-3 samples]
+**Would change this conclusion**: [a specific observation that would show it is wrong]
+**Review**: PENDING
+**Owner account**:
+
+<!-- The owner, never the agent, fills in Owner prediction and the last two lines:
+     **Review**: REVIEWED <name> <YYYY-MM-DD>
+     **Owner account**: in your own words, why the evidence supports the verdict and what
+     would change your mind. Start it on the same line. If you cannot write it, leave the
+     entry PENDING and tell the agent what is unclear. -->
 
 ---
 
@@ -57,7 +71,7 @@ the number will be superseded.*
 
 ## Open Questions
 
-*Things worth investigating, not yet tested. Carry the unanswered items from INTAKE.md in
+*Things worth investigating, not yet tested. Carry the unanswered items from research-runbook/INTAKE.md in
 here on day one. Mark answered ones with strikethrough and the answer rather than deleting
 them — "we already checked that" is itself a finding.*
 

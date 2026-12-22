@@ -1,6 +1,6 @@
 # research-runbook
 
-Setup instructions for running a coding agent as a research loop: it forms a hypothesis, makes a minimal change, launches a run, reads a gate, records the verdict, and iterates — without a human in the seat for every step.
+Setup instructions for running a coding agent as a research loop: it forms a hypothesis, makes a minimal change, launches a run, reads a gate, records the verdict, and iterates — without a human in the seat for every step, but with a named human who understands and answers for every result it accepts.
 
 The loop shape comes from Karpathy's autoresearch work. Everything on top of it was added across three projects with wildly different iteration costs, and **the additions are not decoration** — each exists because something specific broke, and what broke was almost always a consequence of one iteration getting more expensive. `LINEAGE.md` traces that, and marks where the borrowed framing ends and my own claims begin.
 
@@ -14,8 +14,6 @@ The loop shape comes from Karpathy's autoresearch work. Everything on top of it 
 | Hours | Persistent memory across sessions, background execution + monitoring, machine-parseable output. |
 | Hours **and dollars** | Gates with pre-declared thresholds, derived seed counts, a frozen-config list, cheap proxies for iteration. |
 
-Building tier-3 machinery for a tier-1 problem is procedural theater. Running a tier-3 problem on tier-1 machinery is how you burn a week of GPU rental and discover the baseline moved.
-
 **Find your tier first.** It is the first question in `INTAKE.md` and it determines everything else.
 
 ## Files
@@ -28,31 +26,33 @@ Building tier-3 machinery for a tier-1 problem is procedural theater. Running a 
 | `INTAKE.md` | Questions to answer before writing code. Have the agent answer them with you. |
 | `LESSONS.md` | Failure modes of the loop itself, accumulated. Distinct from your project's failure modes. |
 | `templates/` | `CLAUDE.md`, `hypothesis_log.md`, `Makefile`, `gitignore` — copy and fill. |
+| `Makefile` | `make init` scaffolds a project out of `templates/`; `make selftest` verifies them. |
 
 ## Quickstart
 
 ```bash
-KIT=/path/to/research-runbook      # wherever you cloned this
-cd /path/to/your-new-project && git init
+git clone https://github.com/tomvannoord63/research-runbook
+cd research-runbook
+make init PROJECT=myproject DEST=../myproject
 
-cp  $KIT/templates/CLAUDE.md          CLAUDE.md
-cp  $KIT/templates/hypothesis_log.md  hypothesis_log.md
-cp  $KIT/templates/Makefile           Makefile
-cat $KIT/templates/gitignore       >> .gitignore
-
-git check-ignore -v hypothesis_log.md    # must print a rule. if empty, stop and fix
+cd ../myproject && make selftest
 ```
 
-Then work through `SETUP.md`. The whole of it is doable before any training code exists — and should be, because step 7 is verifying the harness against a synthetic log, which is much easier when there is no real run to confuse it.
+`init` copies the templates, substitutes `PROJECT`, appends the gitignore, and verifies that `hypothesis_log.md` is actually ignored — the one line the whole loop depends on. It refuses to overwrite anything, so it is safe to re-run.
+
+`selftest` synthesizes a log in your own `DIAG_PREFIX` and checks that every inspection target parses it and that `gates-exp` fails closed. It is setup step 7, and it works before a single line of training code exists — which is the point. A parser bug found now is one you don't find at the end of an expensive run, at the exact moment you're least able to tell "the parser is broken" from "the experiment failed."
+
+Then work through `SETUP.md`.
 
 ## The invariants
 
-Everything else is negotiable. These four are what make it a loop rather than a series of runs:
+Everything else is negotiable. The first four make it a loop rather than a series of runs. The fifth keeps it from outrunning the person it works for:
 
 1. **`hypothesis_log.md` is gitignored.** It has to survive the `git restore` that discards a failed experiment. This single line is the reason the loop has memory.
 2. **Every run prints machine-parseable results.** The agent greps; it does not interpret prose it wrote earlier.
 3. **Every verdict is KEEP or DISCARD, written down before moving on.** Including — especially — the failures. `Ruled Out` is what stops session 9 from re-running session 3's dead end.
 4. **Never block on `sleep`.** Background the run, set a Monitor, and use the wait to plan the next experiment.
+5. **No result is accepted until its owner can explain it.** The agent writes each entry to be checked. The owner records, in their own words, why the evidence holds and what would change their mind. `make exp` refuses to launch once too many entries are unreviewed.
 
 ## Provenance
 

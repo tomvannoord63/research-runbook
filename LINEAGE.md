@@ -153,6 +153,18 @@ Deciding this in advance is what makes an early negative result a finding rather
 
 ---
 
+## The exception — human understanding
+
+Everything above was added because something broke. This was not. It is a design commitment, and no project here has tested it yet.
+
+The concern: every improvement to the loop lets it produce results faster than a person can absorb them. Gates tell you a number passed. They do not tell you anyone knows why.
+
+→ **Entries written to be checked, a named owner, and a limit on unreviewed experiments.** The ideas are adapted from OpenAI's [Preserving human understanding in the age of superintelligence](https://openai.com/index/preserving-human-understanding/): work that less capable evaluators can check, explanations judged by whether they help people reason, evidence questioned before a method is scaled up, expertise kept alive as research is automated, inspectable multi-agent work, and human owners who can say why the evidence supports a conclusion and what would change their minds. The mechanism (`REVIEW_LIMIT`, `make review`) is mine.
+
+If it turns into rubber-stamping, record that in `LESSONS.md` and change it.
+
+---
+
 ## What generalizes vs. what was project-specific
 
 | Piece | Reusable? |
@@ -164,6 +176,7 @@ Deciding this in advance is what makes an early negative result a finding rather
 | One variable per experiment | Always |
 | Baseline/control before treatment | Always |
 | `make brief` | Always. Costs ten minutes. |
+| Owner review | Always. `REVIEW_LIMIT` is what scales with iteration cost. |
 | `GATE:` lines with pre-declared thresholds | Whenever a run costs enough that you'd rather not re-run it |
 | Freeze list | Whenever conclusions are deltas rather than absolute numbers |
 | Derived seed count (power gate) | Whenever seeds are expensive. Otherwise just run 3. |
@@ -179,6 +192,7 @@ The last row is worth dwelling on. It is tempting to copy saccade's routing diag
 ## References
 
 - **Karpathy — autoresearch.** https://github.com/karpathy/autoresearch — origin of the generation-0 framing: a coding agent running the hypothesis loop itself. The characterization of iteration cost as the governing variable is mine, not a claim about that work.
+- **OpenAI — Preserving human understanding in the age of superintelligence.** https://openai.com/index/preserving-human-understanding/ — source of the ideas behind owner review. The review limit and its enforcement are mine, not a claim about that work.
 - **nanoMoR** — https://github.com/tomvannoord63/nanoMoR. Mixture-of-Recursions on a nanochat base. Public; the generation-1 examples can be checked against it.
 - **UseLeSs** — hierarchical RL, 17+ experiments over 6 sessions. Not public; cited for provenance.
 - **saccade** — vision grafting onto a 33B MoE. Not public at time of writing; cited for provenance. Methodology only — no results appear here, because as of this writing there are none.
