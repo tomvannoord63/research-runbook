@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 <!-- ============================================================================
-     AUTORESEARCH TEMPLATE. Fill the [brackets], delete the HTML comments.
+     RESEARCH-RUNBOOK TEMPLATE. Fill the [brackets], delete the HTML comments.
 
      Ordering principle: an agent reads top-down and acts on the first thing that
      looks actionable. Put orientation and constraints ABOVE detail. If a section
@@ -83,6 +83,7 @@ after is upside.]
 `$(LOGDIR)/[project]-$(EXP).log`.
 
 ```bash
+make selftest                  # verify the log contract parses; gates fail closed
 make brief                     # Current Best / Ruled Out / Open Questions
 make smoke EXP=<name>          # cheap sanity run — always before exp
 make exp EXP=<name> WANDB=1    # full run
@@ -138,7 +139,7 @@ print(f"GATE: {gate_id} value={v:.4f} threshold={t:.4f} verdict={'PASS' if ok el
 
 ### [DOMAIN] diagnostics — `[DOMAIN]_DIAG:` prefix
 
-<!-- The mechanism your headline metric cannot observe. See CONVENTIONS.md. -->
+<!-- The mechanism your headline metric cannot observe. See research-runbook/CONVENTIONS.md. -->
 
 | Metric | Reads as |
 |---|---|

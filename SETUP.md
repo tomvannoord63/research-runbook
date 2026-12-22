@@ -2,8 +2,6 @@
 
 Work through this in order. Steps 1–7 are all doable **before any training code exists**, and should be. Step 7 in particular is much easier to get right when there is no real run around to confuse a broken parser with a broken experiment.
 
-Budget: half a day for steps 1–7 on a project you already understand.
-
 ---
 
 ## Step 1 — Establish the tier
@@ -15,8 +13,6 @@ What does one iteration cost, in wall-clock and in dollars?
 | 1 | Minutes, free | Loop shape + a metric. Skip to step 8. |
 | 2 | Hours, free | Everything except gates, freeze list, power gate. |
 | 3 | Hours, billed | All of it. |
-
-Answer honestly. A tier-1 project dressed in tier-3 machinery is procedural theater, and the agent will start treating the ceremony as the work. A tier-3 project on tier-1 machinery is how you spend a week of rental discovering the baseline moved in session 2.
 
 Also answer now, because the rest of the setup depends on it:
 
@@ -34,28 +30,23 @@ Also answer now, because the rest of the setup depends on it:
 - Which questions are **primary vs secondary**, and is the project still a success if the secondary dies?
 - What is the **git workflow** for KEEP/DISCARD?
 
-Write the answers into `CLAUDE.md` as you go. That is what `CLAUDE.md` is.
+Write the answers into `CLAUDE.md` as you go.
 
 ---
 
 ## Step 3 — Create the four files
 
-```bash
-cp .../templates/CLAUDE.md          CLAUDE.md
-cp .../templates/hypothesis_log.md  hypothesis_log.md
-cp .../templates/Makefile           Makefile
-cat .../templates/gitignore      >> .gitignore
-```
-
-Then immediately verify the one line that matters:
+From the kit:
 
 ```bash
-git check-ignore -v hypothesis_log.md    # must print the .gitignore rule
+make init PROJECT=<name> DEST=/path/to/your-project
 ```
 
-If that comes back empty, the log is tracked, and the first `git restore` on a DISCARD will delete the record of why you discarded it. **Check this before anything else.**
+That copies the four templates, substitutes `PROJECT` into the Makefile and the log header, appends `templates/gitignore`, and runs `git check-ignore` on `hypothesis_log.md`.
 
-Set `PROJECT` at the top of the Makefile. Everything else has a working default.
+**If that check fails, `init` stops.** It has to. The KEEP/DISCARD workflow reverts failed experiments with `git restore`; a tracked log gets reverted along with the code, deleting the record of *why* you discarded it. That is the one failure the setup cannot let you walk past.
+
+`init` never overwrites. If `CLAUDE.md`, `hypothesis_log.md` or `Makefile` already exists in `DEST`, it stops before creating anything — it does not fill in the missing ones. Move the existing file aside, run `init`, then merge yours back in. Everything except `PROJECT` has a working default.
 
 ---
 
@@ -113,6 +104,7 @@ Targets, and what each is for:
 
 | Target | Loop step |
 |---|---|
+| `make selftest` | 0 — verify the harness before the first run (step 7) |
 | `make brief` | 1 — Current Best / Ruled Out / Open Questions |
 | `make smoke EXP=<n>` | 4 — cheap sanity run, always before `exp` |
 | `make exp EXP=<n>` | 5 — the run |
@@ -125,26 +117,25 @@ Targets, and what each is for:
 
 ## Step 7 — Verify the harness against a synthetic log
 
-**Do this before the first real run.** Write a fake log containing every line format you documented in step 4, then confirm every inspection target parses it:
+**Do this before the first real run.**
 
 ```bash
-cat > /tmp/myproject-fake.log <<'EOF'
-FINAL_RESULT: val_loss=3.141592
-GATE: baseline_repro value=80.1000 threshold=78.7000 verdict=PASS
-GATE: routing_health value=0.6200 threshold=0.7000 verdict=FAIL
-MYDOMAIN_DIAG: layer=0 h_img=2.1 h_text=2.9 ratio=0.72
-EOF
-
-make result-exp EXP=fake
-make diag-exp   EXP=fake
-make gates-exp  EXP=fake ; echo "exit=$?"     # must print "1 passed, 1 failed", exit non-zero
+make selftest
 ```
 
-(`make` exits 2 when a recipe fails, not 1. Test for non-zero, not for a specific code.)
+It synthesizes a log containing every line format in the contract — using *your* `PROJECT` and `DIAG_PREFIX`, so it exercises the configuration you actually have rather than the one the template shipped with — and then asserts:
+
+- `result-exp` extracts the `FINAL_RESULT`
+- `diag-exp` extracts your `<DOMAIN>_DIAG:` lines
+- `gates-exp` counts PASS and FAIL correctly, and **exits non-zero** when a gate fails
+- `gates-exp` **also exits non-zero** on a missing log, on a log with no `GATE:` lines, and on a verdict that is neither PASS nor FAIL
+- `hypothesis_log.md` is gitignored
+
+Non-zero exit if any check fails, so it drops straight into CI.
+
+The exit-code checks are the ones that earn their keep. A `gates-exp` that prints FAIL and exits 0 is worse than no gate — it looks like enforcement and isn't. And a gate that silently passes because you mistyped `EXP` is the same failure wearing a different hat: you get a clean run and no verdict, which reads exactly like success.
 
 Every parsing bug you find here is one you would otherwise have found at the end of an expensive run, at the exact moment you were least equipped to tell "the parser is broken" from "the experiment failed."
-
-Check the exit code specifically. A `gates-exp` that prints FAIL and exits 0 is worse than no gate — it looks like enforcement and isn't.
 
 ---
 

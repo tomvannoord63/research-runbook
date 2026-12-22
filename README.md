@@ -14,8 +14,6 @@ The loop shape comes from Karpathy's autoresearch work. Everything on top of it 
 | Hours | Persistent memory across sessions, background execution + monitoring, machine-parseable output. |
 | Hours **and dollars** | Gates with pre-declared thresholds, derived seed counts, a frozen-config list, cheap proxies for iteration. |
 
-Building tier-3 machinery for a tier-1 problem is procedural theater. Running a tier-3 problem on tier-1 machinery is how you burn a week of GPU rental and discover the baseline moved.
-
 **Find your tier first.** It is the first question in `INTAKE.md` and it determines everything else.
 
 ## Files
@@ -28,22 +26,23 @@ Building tier-3 machinery for a tier-1 problem is procedural theater. Running a 
 | `INTAKE.md` | Questions to answer before writing code. Have the agent answer them with you. |
 | `LESSONS.md` | Failure modes of the loop itself, accumulated. Distinct from your project's failure modes. |
 | `templates/` | `CLAUDE.md`, `hypothesis_log.md`, `Makefile`, `gitignore` — copy and fill. |
+| `Makefile` | `make init` scaffolds a project out of `templates/`; `make selftest` verifies them. |
 
 ## Quickstart
 
 ```bash
-KIT=/path/to/research-runbook      # wherever you cloned this
-cd /path/to/your-new-project && git init
+git clone https://github.com/tomvannoord63/research-runbook
+cd research-runbook
+make init PROJECT=myproject DEST=../myproject
 
-cp  $KIT/templates/CLAUDE.md          CLAUDE.md
-cp  $KIT/templates/hypothesis_log.md  hypothesis_log.md
-cp  $KIT/templates/Makefile           Makefile
-cat $KIT/templates/gitignore       >> .gitignore
-
-git check-ignore -v hypothesis_log.md    # must print a rule. if empty, stop and fix
+cd ../myproject && make selftest
 ```
 
-Then work through `SETUP.md`. The whole of it is doable before any training code exists — and should be, because step 7 is verifying the harness against a synthetic log, which is much easier when there is no real run to confuse it.
+`init` copies the templates, substitutes `PROJECT`, appends the gitignore, and verifies that `hypothesis_log.md` is actually ignored — the one line the whole loop depends on. It refuses to overwrite anything, so it is safe to re-run.
+
+`selftest` synthesizes a log in your own `DIAG_PREFIX` and checks that every inspection target parses it and that `gates-exp` fails closed. It is setup step 7, and it works before a single line of training code exists — which is the point. A parser bug found now is one you don't find at the end of an expensive run, at the exact moment you're least able to tell "the parser is broken" from "the experiment failed."
+
+Then work through `SETUP.md`.
 
 ## The invariants
 

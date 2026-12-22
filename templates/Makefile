@@ -1,9 +1,9 @@
 # <PROJECT> — experiment driver
 #
-# Copied from the research-runbook template. To adopt:
+# Copied from the research-runbook template by `make init`. To adopt by hand:
 #   1. Set PROJECT below.
 #   2. Set the entry points (TRAIN/EVAL/PROBE) to whatever your code will be called.
-#   3. Set DIAG_PREFIX to your domain diagnostic prefix (see CONVENTIONS.md).
+#   3. Set DIAG_PREFIX to your domain diagnostic prefix (see research-runbook/CONVENTIONS.md).
 #   4. Tune WATCH_PATTERN for your stack's crash strings.
 # Everything else works unchanged.
 #
@@ -11,7 +11,8 @@
 # Run targets check for their entry point and fail with a pointer rather than a traceback,
 # so this file goes live unchanged the day the code lands.
 #
-# Usage:  make exp EXP=e1-baseline WANDB=1
+# Usage:  make selftest                      # verify the harness before the first run
+#         make exp EXP=e1-baseline WANDB=1
 #         make gates-exp EXP=e1-baseline
 
 SHELL := /bin/bash
@@ -38,9 +39,10 @@ EVAL          ?= evaluate.py
 PROBE         ?= probe.py
 
 WANDB_FLAG := $(if $(filter 1,$(WANDB)),--wandb --wandb-project $(WANDB_PROJECT) --wandb-name $(EXP),)
+MAKE_Q     := $(MAKE) -s --no-print-directory
 
 .PHONY: help setup brief exp smoke probe eval monitor-cmd status-exp result-exp \
-        diag-exp gates-exp logs ps kill-exp guard-EXP
+        diag-exp gates-exp selftest logs ps kill-exp guard-EXP
 
 # --- help --------------------------------------------------------------------------
 help: ## Show this help
@@ -69,6 +71,16 @@ define require
 	  echo ""; \
 	  echo "  Not built yet: $(1)"; \
 	  echo "  $(2)"; \
+	  echo ""; exit 1; }
+endef
+
+# A missing log is always an error, never a silent pass. Every target that reads the log
+# goes through this first, so "wrong EXP name" can never be mistaken for "nothing wrong."
+define require_log
+	@test -f $(LOG) || { \
+	  echo ""; \
+	  echo "  No log at $(LOG)"; \
+	  echo "  Wrong EXP name, or the run never started. 'make logs' lists what exists."; \
 	  echo ""; exit 1; }
 endef
 
@@ -104,24 +116,95 @@ monitor-cmd: guard-EXP ## Print the log path and the Monitor command for a run
 
 # --- inspection (works before any code exists) --------------------------------------
 status-exp: guard-EXP ## Tail the log
+	$(call require_log)
 	@tail -30 $(LOG)
 
-result-exp: guard-EXP ## Last FINAL_RESULT line
-	@grep -h "^FINAL_RESULT:" $(LOG) | tail -1 || echo "no FINAL_RESULT in $(LOG)"
+result-exp: guard-EXP ## Last FINAL_RESULT line. Non-zero if the run printed none
+	$(call require_log)
+	@line=$$(grep -h "^FINAL_RESULT:" $(LOG) | tail -1); \
+	 if [ -z "$$line" ]; then \
+	   echo "  no FINAL_RESULT in $(LOG) — the run did not reach the end"; \
+	   exit 1; \
+	 fi; \
+	 echo "$$line"
 
 diag-exp: guard-EXP ## Last domain diagnostics
-	@grep -h "^$(DIAG_PREFIX)_DIAG:" $(LOG) | tail -40 || echo "no $(DIAG_PREFIX)_DIAG in $(LOG)"
+	$(call require_log)
+	@out=$$(grep -h "^$(DIAG_PREFIX)_DIAG:" $(LOG) | tail -40); \
+	 if [ -z "$$out" ]; then \
+	   echo "  no $(DIAG_PREFIX)_DIAG lines in $(LOG)"; \
+	   exit 0; \
+	 fi; \
+	 echo "$$out"
 
-gates-exp: guard-EXP ## Every gate with value, threshold, verdict. Non-zero exit if any FAIL
-	@grep -h "^GATE:" $(LOG) || { echo "no GATE: lines in $(LOG)"; exit 0; }
-	@echo
-	@passed=$$(grep -c "verdict=PASS" $(LOG) || true); \
-	 failed=$$(grep -c "verdict=FAIL" $(LOG) || true); \
+gates-exp: guard-EXP ## Every gate with value, threshold, verdict. Non-zero exit unless all PASS
+	$(call require_log)
+	@gates=$$(grep -h "^GATE:" $(LOG) || true); \
+	 if [ -z "$$gates" ]; then \
+	   echo "  no GATE: lines in $(LOG)"; \
+	   echo "  a missing gate is not a passing gate — check that the run printed them"; \
+	   exit 1; \
+	 fi; \
+	 echo "$$gates"; \
+	 echo; \
+	 passed=$$(printf '%s\n' "$$gates" | grep -cE "verdict=PASS([[:space:]]|$$)" || true); \
+	 failed=$$(printf '%s\n' "$$gates" | grep -cE "verdict=FAIL([[:space:]]|$$)" || true); \
+	 total=$$(printf '%s\n' "$$gates" | grep -c "^GATE:" || true); \
+	 unknown=$$((total - passed - failed)); \
 	 echo "  $$passed passed, $$failed failed"; \
+	 if [ "$$unknown" -gt 0 ]; then \
+	   echo "  $$unknown with no PASS/FAIL verdict — an unreadable gate is not a passing gate"; \
+	 fi; \
 	 if [ "$$failed" -gt 0 ]; then \
 	   echo "  -> record the failure in hypothesis_log.md before changing anything"; \
-	   exit 1; \
-	 fi
+	 fi; \
+	 [ "$$passed" -eq "$$total" ]
+
+# --- verification -------------------------------------------------------------------
+# Setup step 7. Synthesizes a log using YOUR PROJECT and DIAG_PREFIX, so it verifies the
+# configuration you actually have rather than the one the template shipped with.
+selftest: ## Verify the log contract parses and that gates fail closed. Setup step 7
+	@rc=0; base="$(LOGDIR)/$(PROJECT)-selftest"; \
+	 printf '%s\n' \
+	   "FINAL_RESULT: val_loss=3.141592" \
+	   "GATE: selftest_pass value=80.1000 threshold=78.7000 verdict=PASS" \
+	   "GATE: selftest_fail value=0.6200 threshold=0.7000 verdict=FAIL" \
+	   "$(DIAG_PREFIX)_DIAG: layer=0 key=2.1000 ratio=0.7200" \
+	   "COST: gpu_hours=1.00 usd=2.50 arm=selftest" > "$$base.log"; \
+	 printf '%s\n' "FINAL_RESULT: val_loss=1.000000" > "$$base-nogates.log"; \
+	 printf '%s\n' \
+	   "GATE: selftest_pass value=80.1000 threshold=78.7000 verdict=PASS" \
+	   "GATE: selftest_odd value=nan threshold=0.7000 verdict=ERROR" > "$$base-badverdict.log"; \
+	 rm -f "$$base-missing.log"; \
+	 say() { if [ "$$1" -eq 0 ]; then echo "  ok    $$2"; else echo "  FAIL  $$2"; rc=1; fi; }; \
+	 echo; echo "  $(PROJECT) — harness selftest ($$base.log)"; echo; \
+	 $(MAKE_Q) result-exp EXP=selftest 2>/dev/null | grep -q "^FINAL_RESULT:"; \
+	   say $$? "result-exp extracts FINAL_RESULT"; \
+	 $(MAKE_Q) diag-exp EXP=selftest 2>/dev/null | grep -q "^$(DIAG_PREFIX)_DIAG:"; \
+	   say $$? "diag-exp extracts $(DIAG_PREFIX)_DIAG"; \
+	 $(MAKE_Q) gates-exp EXP=selftest 2>/dev/null | grep -q "1 passed, 1 failed"; \
+	   say $$? "gates-exp counts one PASS and one FAIL"; \
+	 if $(MAKE_Q) gates-exp EXP=selftest >/dev/null 2>&1; \
+	   then say 1 "gates-exp exits non-zero when a gate FAILs"; \
+	   else say 0 "gates-exp exits non-zero when a gate FAILs"; fi; \
+	 if $(MAKE_Q) gates-exp EXP=selftest-missing >/dev/null 2>&1; \
+	   then say 1 "gates-exp exits non-zero on a missing log"; \
+	   else say 0 "gates-exp exits non-zero on a missing log"; fi; \
+	 if $(MAKE_Q) gates-exp EXP=selftest-nogates >/dev/null 2>&1; \
+	   then say 1 "gates-exp exits non-zero when the log has no GATE: lines"; \
+	   else say 0 "gates-exp exits non-zero when the log has no GATE: lines"; fi; \
+	 if $(MAKE_Q) gates-exp EXP=selftest-badverdict >/dev/null 2>&1; \
+	   then say 1 "gates-exp exits non-zero on an unrecognized verdict"; \
+	   else say 0 "gates-exp exits non-zero on an unrecognized verdict"; fi; \
+	 if git check-ignore -q hypothesis_log.md 2>/dev/null; \
+	   then say 0 "hypothesis_log.md is gitignored"; \
+	   else say 1 "hypothesis_log.md is gitignored"; fi; \
+	 rm -f "$$base.log" "$$base-nogates.log" "$$base-badverdict.log"; \
+	 echo; \
+	 if [ "$$rc" -eq 0 ]; \
+	   then echo "  harness verified — the contract parses and the gate fails closed."; \
+	   else echo "  harness NOT verified — fix the FAILs before the first real run."; fi; \
+	 echo; exit $$rc
 
 logs: ## List experiment logs, newest first
 	@ls -lt $(LOGDIR)/$(PROJECT)-*.log 2>/dev/null || echo "no logs in $(LOGDIR)"

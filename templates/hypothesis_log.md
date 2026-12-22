@@ -57,7 +57,7 @@ the number will be superseded.*
 
 ## Open Questions
 
-*Things worth investigating, not yet tested. Carry the unanswered items from INTAKE.md in
+*Things worth investigating, not yet tested. Carry the unanswered items from research-runbook/INTAKE.md in
 here on day one. Mark answered ones with strikethrough and the answer rather than deleting
 them — "we already checked that" is itself a finding.*
 
