@@ -176,7 +176,7 @@ If it turns into rubber-stamping, record that in `LESSONS.md` and change it.
 | One variable per experiment | Always |
 | Baseline/control before treatment | Always |
 | `make brief` | Always. Costs ten minutes. |
-| Owner review | Always. `REVIEW_LIMIT` is what scales with iteration cost. |
+| Owner review | Always for conclusions something depends on. Light review for the rest when runs are fast. |
 | `GATE:` lines with pre-declared thresholds | Whenever a run costs enough that you'd rather not re-run it |
 | Freeze list | Whenever conclusions are deltas rather than absolute numbers |
 | Derived seed count (power gate) | Whenever seeds are expensive. Otherwise just run 3. |

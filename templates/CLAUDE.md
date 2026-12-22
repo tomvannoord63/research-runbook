@@ -56,6 +56,8 @@ block or reorder primary-question work.**
 **[Name]** is accountable for this project's conclusions. The agent runs experiments and
 argues for interpretations; the owner decides what the project believes.
 
+**Review: [full / light].** [Why, from the two questions in research-runbook/INTAKE.md #30.]
+
 ### Phases
 
 | Phase | Content | Duration |
@@ -241,6 +243,10 @@ cannot explain is not finished**, however good the number is.
 - **Unreviewed means provisional.** KEEP still commits, but say "provisional" in the commit
   message and in Current Best. Nothing moves to Settled, and nothing is reported outside
   the project as a finding, until its claim is reviewed.
+- **Review moves up, never down.** Under light review, write one entry per question and list
+  all its runs. Ask for full review of any conclusion that will be shared, justifies money
+  or a long run, has later work built on it, or supports a safety claim. Say so if the
+  project has outgrown light review. Only the owner loosens review.
 - **Write to be checked, not to persuade.** Lead with the claim, then the evidence, then the
   weakest link. Separate what was measured from what you infer. Define project terms
   in the Glossary.

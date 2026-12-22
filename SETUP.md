@@ -10,7 +10,7 @@ What does one iteration cost, in wall-clock and in dollars?
 
 | Tier | Iteration | Build |
 |---|---|---|
-| 1 | Minutes, free | Loop shape + a metric. Skip to step 8. |
+| 1 | Minutes, free | Loop shape + a metric. Name the owner, then skip to step 8 and use light review. |
 | 2 | Hours, free | Everything except gates, freeze list, power gate. |
 | 3 | Hours, billed | All of it. |
 
@@ -193,6 +193,17 @@ If you can't write step 2, don't sign. Tell the agent what is unclear; the claim
 **Every few experiments, do some of the research yourself.** Write the hypothesis, or fill in **Owner prediction** before you see the result. A wrong prediction shows you where your understanding is thin, and the practice keeps your judgment sharp enough to review the rest.
 
 The agent can keep working between reviews, so this costs autonomy only when understanding falls behind. If you keep hitting the limit, slow the loop or ask for clearer claims before you raise it. Two claims reviewed properly beat six signed. The check can't tell who typed the review and can't see runs launched outside `make`; it relies on the rules in `CLAUDE.md` and on the owner being honest.
+
+### Light review, for fast projects
+
+When runs finish faster than you can review them, reviewing each result can't work. Use the same tools with a lighter touch:
+
+- **One entry per question, not per run.** List every run it covers on the `**Runs**` line. Twenty quick runs count once.
+- **A higher `REVIEW_LIMIT`.** 10 is a reasonable start.
+- **Full review only for conclusions something depends on** (intake #30). The rest stay provisional.
+- **At the limit, sort.** Review the conclusions you rely on. For the rest, the owner moves the single `<!-- REVIEW STARTS HERE -->` line below them (or adds it, the first time), which sets them aside as provisional.
+
+The agent may move a conclusion up to full review at any time, and says so when a project has outgrown light review: runs got slower, money got involved, or results started feeding other work. It never moves anything down. The limit exists to slow the agent, so loosening it is the owner's call.
 
 ---
 
