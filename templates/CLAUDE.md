@@ -56,6 +56,8 @@ block or reorder primary-question work.**
 **[Name]** is accountable for this project's conclusions. The agent runs experiments and
 argues for interpretations; the owner decides what the project believes.
 
+**Review: [full / light].** [Why, from the two questions in research-runbook/INTAKE.md #30.]
+
 ### Phases
 
 | Phase | Content | Duration |
@@ -90,9 +92,10 @@ after is upside.]
 ```bash
 make selftest                  # verify the log contract parses; gates fail closed
 make brief                     # Current Best / Ruled Out / Open Questions / awaiting review
-make review                    # experiments the owner has not reviewed yet
-make smoke EXP=<name>          # cheap sanity run — always before exp
+make review                    # claims and results awaiting the owner; runs never logged
+make smoke EXP=<name>          # cheap sanity run — always before exp; logs as <name>-smoke
 make exp EXP=<name> WANDB=1    # full run
+make eval EXP=<name> CKPT=<p>  # evaluate; refuses to overwrite an earlier log
 make monitor-cmd EXP=<name>    # reprint log path + Monitor command
 make gates-exp EXP=<name>      # every gate + verdict; non-zero exit if any FAIL
 make status-exp / result-exp / diag-exp EXP=<name>
@@ -179,10 +182,11 @@ print(f"[BENCH]: score={s:.4f} control={c:.4f} ...")
 6. While waiting: plan the next experiment or analyze prior results. **Never block on
    `sleep`** — it burns context for nothing.
 7. Collect results. `make gates-exp`.
-8. Append to `hypothesis_log.md`, including the explanation fields. Leave Review `PENDING`.
+8. Append to `hypothesis_log.md` and tie the entry to a claim, new or existing. This
+   applies to evals and probes as much as training runs. Leave Review `PENDING`.
 9. **KEEP → commit. DISCARD → `git restore`.** This is precisely why the log is
    gitignored: it survives the reset that throws the code away.
-10. Repeat until `make exp` refuses because too many experiments await review. Then stop
+10. Repeat until the run targets refuse because too many claims await review. Then stop
     launching and help the owner review. See "Human Understanding" below.
 
 ### Log entry format
@@ -198,9 +202,24 @@ print(f"[BENCH]: score={s:.4f} control={c:.4f} ...")
 **Verdict**: KEEP / DISCARD
 **Interpretation**: [why did this happen?]
 **Next**: [what this implies for the next run]
-**Explanation**: [3-5 sentences, plain language, for someone who has not read the code: what was done, what
-happened, why you think so, and the weakest link in that reasoning]
-**Check it yourself**: [the shortest path to the evidence: commands, file:line, 2-3 samples]
+**Runs**: [every EXP name this entry reports]
+**Claim**: [C1, or leave empty if it belongs to no claim yet]
+```
+
+Every `### ` heading in the log is an entry and gets counted, including evals, reruns and
+notes. If an entry has no result, say `**Review**: NO RESULT`; the owner sees that list.
+
+### Claim format
+
+Claims are what the owner reviews. Group entries by the conclusion they bear on.
+
+```markdown
+### Claim C1 — [the claim in one sentence]
+**Evidence for**: [every entry that supports it]
+**Evidence against**: [every entry that cuts against it, or "none found" and where you looked]
+**Explanation**: [3-5 sentences, plain language, for someone who has not read the code: what
+was done, what happened, why you think so, and the weakest link in that reasoning]
+**Check it yourself**: [the shortest path to the raw evidence: commands, file:line, samples]
 **Would change this conclusion**: [a specific observation that would show it is wrong]
 **Review**: PENDING
 **Owner account**:
@@ -218,23 +237,36 @@ cannot explain is not finished**, however good the number is.
 
 - **Reviews belong to the owner.** Never fill in or edit `Review`, `Owner account` or
   `Owner prediction`, never draft the account for them to paste, and never raise
-  `REVIEW_LIMIT` or bypass `make exp` to keep going. The check is a tripwire, not a lock; it works because you respect it.
+  `REVIEW_LIMIT`, set `APPROVED` without the owner's agreement, move the `REVIEW STARTS
+  HERE` line, or launch runs outside `make`. In `Review` you may write only `PENDING` or
+  `NO RESULT`, and only on a new entry. The check is a tripwire, not a lock; it works because you respect it.
 - **Unreviewed means provisional.** KEEP still commits, but say "provisional" in the commit
   message and in Current Best. Nothing moves to Settled, and nothing is reported outside
-  the project as a finding, until its entry is reviewed.
+  the project as a finding, until its claim is reviewed.
+- **Review moves up, never down.** Under light review, write one entry per question and list
+  all its runs. Ask for full review of any conclusion that will be shared, justifies money
+  or a long run, has later work built on it, or supports a safety claim. Say so if the
+  project has outgrown light review. Only the owner loosens review.
 - **Write to be checked, not to persuade.** Lead with the claim, then the evidence, then the
-  weakest link. Separate what was measured from what you infer. Define project terms.
+  weakest link. Separate what was measured from what you infer. Define project terms
+  in the Glossary.
 - **Keep it short.** An explanation is 3-5 sentences; put detail behind **Check it
   yourself**. Long entries get skimmed, and skimmed entries get rubber-stamped.
+- **Grouping is an interpretation too.** List every entry that bears on a claim, especially
+  those that cut against it. If an entry fits no claim, leave it unattached rather than
+  stretching one to cover it.
+- **If you cite it, script it.** Quick looks at existing output are fine anywhere. A number
+  that goes into an entry or claim comes from a committed script run through `make`
+  (`make eval EVAL=<script> EXP=<name> CKPT=<path>`), so the owner can regenerate it.
 - **Prefer work that can be checked.** Between two approaches with similar expected results,
   take the one the owner can verify more easily. If you choose the opaque one, say what
   understanding it costs.
-- **Test the explanation cold.** Before asking for review, give only the log entry to a fresh
-  agent, ideally a smaller model. Ask it to restate the claim, find the evidence, and name
-  what would refute it. If it can't, rewrite. This screens explanations; it never counts
+- **Test the explanation cold.** Before asking for review, give a fresh agent,
+  ideally a smaller model, only the claim, the glossary and the evidence they point to. Ask
+  it to restate the claim, find the evidence, and name what would refute it. If it can't, rewrite. This screens explanations; it never counts
   as the owner's review.
 - **Confusion is a defect in the explanation.** When the owner disagrees or can't follow,
-  record that as a new note below the entry, then explain it differently or run the
+  record that as a new entry tied to the claim, then explain it differently or run the
   experiment that would settle it.
 - **Questions before scaling up.** Before a result moves to a more expensive phase, the
   owner presents the evidence and answers questions from someone with relevant expertise.
@@ -249,7 +281,17 @@ cannot explain is not finished**, however good the number is.
   output that the owner cannot open and read.
 
 While blocked on review you may analyze, run `make smoke`, improve explanations, and draft
-the next hypothesis. You may not launch full runs.
+the next hypothesis. You may not launch `exp`, `eval` or `probe`, with one exception: if a run
+would settle the owner's doubt about a pending claim, ask. If they agree, launch it with
+`APPROVED="<their reason>"`. It is recorded and shown in `make review`.
+
+### Glossary
+
+<!-- Terms a newcomer would not know, one plain sentence each. If a claim uses a term that
+     isn't here, add it. -->
+
+| Term | Meaning |
+|---|---|
 
 ### Practices that earn their place here
 
@@ -285,8 +327,9 @@ changing one means re-measuring the baseline from scratch.
 - **[Fixed probe / item sets.]**
 - **[The measured baseline numbers.]**
 - **`hypothesis_log.md`** — append only, never delete or rewrite entries. One
-  exception: you may revise `Explanation` and `Check it yourself` while Review is `PENDING`,
-  never the result, gates or verdict. `Review`,
+  exception: while a claim is `PENDING`, or reopened by new entries, you may revise its
+  `Explanation` and `Check it yourself` and add to its evidence lists. Never change a
+  result, gates or verdict. `Review`,
   `Owner account` and `Owner prediction` are written by the owner only.
 - **`REVIEW_LIMIT`** — set by the owner.
 

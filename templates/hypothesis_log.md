@@ -31,6 +31,7 @@ are context rather than targets].
 
 ## Session 1 — [theme] (YYYY-MM-DD)
 
+```markdown
 ### Experiment N — YYYY-MM-DD
 **Phase**:
 **Hypothesis**: [specific predicted direction — not "try X" but "X will move Y in
@@ -42,18 +43,37 @@ direction Z because W"]
 **Verdict**: KEEP / DISCARD
 **Interpretation**: [why did this happen? this is the part that outlasts the number]
 **Next**: [what this implies for the next run]
-**Explanation**: [3-5 sentences, plain language, for someone who has not read the code: what was done, what
-happened, why you think so, and the weakest link in that reasoning]
-**Check it yourself**: [the shortest path to the evidence: commands, file:line, 2-3 samples]
+**Runs**: [every EXP name this entry reports]
+**Claim**: [C1, or leave empty if it belongs to no claim yet]
+```
+
+Every `### ` heading is an entry and is counted by `make review`, whatever it is called:
+experiment, eval, rerun or note. Use `####` for subheadings. An entry with no result in it
+says `**Review**: NO RESULT`.
+
+## Claims
+
+What the owner reviews. A claim groups the entries that bear on one conclusion, for and
+against. A result with no claim counts on its own until it has one.
+
+```markdown
+### Claim C1 — [the claim in one sentence]
+**Evidence for**: [every entry that supports it]
+**Evidence against**: [every entry that cuts against it, or "none found" and where you looked]
+**Explanation**: [3-5 sentences, plain language, for someone who has not read the code: what
+was done, what happened, why you think so, and the weakest link in that reasoning]
+**Check it yourself**: [the shortest path to the raw evidence: commands, file:line, samples]
 **Would change this conclusion**: [a specific observation that would show it is wrong]
 **Review**: PENDING
 **Owner account**:
+```
 
-<!-- The owner, never the agent, fills in Owner prediction and the last two lines:
-     **Review**: REVIEWED <name> <YYYY-MM-DD>
-     **Owner account**: in your own words, why the evidence supports the verdict and what
+<!-- The owner, never the agent, fills in Owner prediction, Review and Owner account:
+     **Review**: REVIEWED <name> <YYYY-MM-DD> entries=<how many entries make review shows>
+     **Owner account**: in your own words, why the evidence supports the claim and what
      would change your mind. Start it on the same line. If you cannot write it, leave the
-     entry PENDING and tell the agent what is unclear. -->
+     claim PENDING and tell the agent what is unclear.
+     Adding an entry to a reviewed claim reopens it. -->
 
 ---
 

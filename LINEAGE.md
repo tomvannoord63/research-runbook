@@ -155,11 +155,11 @@ Deciding this in advance is what makes an early negative result a finding rather
 
 ## The exception — human understanding
 
-Everything above was added because something broke. This was not. It is a design commitment, and no project here has tested it yet.
+Everything above was added because something broke. This was not. It started as a design commitment, and its first contact with a real project changed it (see `LESSONS.md`).
 
 The concern: every improvement to the loop lets it produce results faster than a person can absorb them. Gates tell you a number passed. They do not tell you anyone knows why.
 
-→ **Entries written to be checked, a named owner, and a limit on unreviewed experiments.** The ideas are adapted from OpenAI's [Preserving human understanding in the age of superintelligence](https://openai.com/index/preserving-human-understanding/): work that less capable evaluators can check, explanations judged by whether they help people reason, evidence questioned before a method is scaled up, expertise kept alive as research is automated, inspectable multi-agent work, and human owners who can say why the evidence supports a conclusion and what would change their minds. The mechanism (`REVIEW_LIMIT`, `make review`) is mine.
+→ **Entries written to be checked, a named owner, and a limit on unreviewed claims.** The ideas are adapted from OpenAI's [Preserving human understanding in the age of superintelligence](https://openai.com/index/preserving-human-understanding/): work that less capable evaluators can check, explanations judged by whether they help people reason, evidence questioned before a method is scaled up, expertise kept alive as research is automated, inspectable multi-agent work, and human owners who can say why the evidence supports a conclusion and what would change their minds. The mechanism (`REVIEW_LIMIT`, `make review`) is mine.
 
 If it turns into rubber-stamping, record that in `LESSONS.md` and change it.
 
@@ -176,7 +176,7 @@ If it turns into rubber-stamping, record that in `LESSONS.md` and change it.
 | One variable per experiment | Always |
 | Baseline/control before treatment | Always |
 | `make brief` | Always. Costs ten minutes. |
-| Owner review | Always. `REVIEW_LIMIT` is what scales with iteration cost. |
+| Owner review | Always for conclusions something depends on. Light review for the rest when runs are fast. |
 | `GATE:` lines with pre-declared thresholds | Whenever a run costs enough that you'd rather not re-run it |
 | Freeze list | Whenever conclusions are deltas rather than absolute numbers |
 | Derived seed count (power gate) | Whenever seeds are expensive. Otherwise just run 3. |

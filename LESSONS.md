@@ -60,7 +60,11 @@ Accumulated across UseLeSs, nanoMoR, and saccade. These are failures of the *met
 
 **Discarding the code and the record together.** The reason `hypothesis_log.md` is gitignored. Verify `git check-ignore -v hypothesis_log.md` on day one, before the first DISCARD rather than during it.
 
-**Reporting the last number rather than the right one.** `grep FINAL_RESULT | tail -1` on a log with two runs appended returns the second. Use per-experiment log paths (`$(LOGDIR)/$(PROJECT)-$(EXP).log`) and never reuse an `EXP` name.
+**Reporting the last number rather than the right one.** `grep FINAL_RESULT | tail -1` on a log with two runs appended returns the second. Use per-experiment log paths (`$(LOGDIR)/$(PROJECT)-$(EXP).log`) and never reuse an `EXP` name. The run targets now refuse to overwrite an existing log.
+
+**A review check that watched the wrong door.** The first version of owner review blocked `make exp` and counted `### Experiment N` headings. The first real project to adopt it got nearly all its findings from evaluations of frozen checkpoints, and had logged several real results as "Note" entries, so the check would almost never have fired. Nobody was dodging it; the agent pointed this out itself. Fix: check every command that produces results, count every entry whatever its heading, and list runs that never reached the log. Generalize: ask where your claims come from, then put the check there.
+
+**A review backlog that invites signing.** Adopting review midway put 26 entries in the queue at once, which is how review turns into signatures. Fix: review claims rather than entries, keep older work provisional and outside the limit, and do a couple properly each week. The grouping is itself the agent's interpretation, so a claim lists the evidence against it too.
 
 ---
 

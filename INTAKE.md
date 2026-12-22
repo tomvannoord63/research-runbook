@@ -51,8 +51,13 @@ Marked **[$]** = added at tier 3, when iterations cost money. Skip at tier 1.
 ## Human understanding
 
 28. **Who is the owner?** One named person who can explain, for every accepted result, why the evidence supports it and what would change their mind. "The team" is not an answer.
-29. **How many unreviewed experiments may pile up before the loop stops?** This sets `REVIEW_LIMIT`. Reasonable starts: 10 at tier 1, 3 at tier 2, 1 at tier 3. Pick what the owner will really read, not what keeps the GPU busy.
-30. **What does the owner not understand yet that the project depends on?** List it under Open Questions. The agent should explain those parts first and most carefully.
+29. **How many unreviewed claims may pile up before the loop stops?** This sets `REVIEW_LIMIT`. Reasonable starts: 10 at tier 1, 3 at tier 2, 1 at tier 3. Pick what the owner will really read, not what keeps the GPU busy.
+30. **Full review or light?** The agent recommends, the owner decides. Two questions:
+    - *Can the owner keep up?* If a run finishes faster than its result can be properly reviewed, use light. Otherwise use full.
+    - *What depends on the conclusion?* At any speed, a conclusion gets full review before it is shared outside the project, justifies real money or a long run, has later work built on it, or supports a safety claim.
+
+    See "Light review" in `SETUP.md` step 8.
+31. **What does the owner not understand yet that the project depends on?** List it under Open Questions. The agent should explain those parts first and most carefully.
 
 ---
 

@@ -31,7 +31,7 @@ init: ## Scaffold a new project. make init PROJECT=<name> DEST=<path>
 	 test -n "$(DEST)" || { \
 	   echo ""; echo "  DEST is required."; \
 	   echo "  make init PROJECT=saccade DEST=../saccade"; echo ""; exit 1; }; \
-	 for f in CLAUDE.md hypothesis_log.md Makefile; do \
+	 for f in CLAUDE.md hypothesis_log.md Makefile review.awk; do \
 	   test ! -e "$(DEST)/$$f" || { \
 	     echo ""; echo "  Refusing to overwrite $(DEST)/$$f"; \
 	     echo "  init never clobbers. Move it aside, or pick a different DEST."; \
@@ -46,6 +46,7 @@ init: ## Scaffold a new project. make init PROJECT=<name> DEST=<path>
 	     "$(TEMPLATES)/hypothesis_log.md" > "$(DEST)/hypothesis_log.md"; \
 	 sed -e 's|\[project\]|$(PROJECT)|g' \
 	     "$(TEMPLATES)/CLAUDE.md" > "$(DEST)/CLAUDE.md"; \
+	 cp "$(TEMPLATES)/review.awk" "$(DEST)/review.awk"; \
 	 cat "$(TEMPLATES)/gitignore" >> "$(DEST)/.gitignore"; \
 	 git -C "$(DEST)" check-ignore -q hypothesis_log.md || { \
 	   echo ""; \
@@ -59,6 +60,7 @@ init: ## Scaffold a new project. make init PROJECT=<name> DEST=<path>
 	 echo "    CLAUDE.md           agent instructions — fill the [brackets]"; \
 	 echo "    hypothesis_log.md   persistent memory — gitignored (verified)"; \
 	 echo "    Makefile            experiment driver — PROJECT=$(PROJECT)"; \
+	 echo "    review.awk          decides what still needs the owner's review"; \
 	 echo "    .gitignore          appended"; \
 	 echo ""; \
 	 echo "  Next:"; \

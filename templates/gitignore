@@ -7,6 +7,9 @@
 # Verify with: git check-ignore -v hypothesis_log.md
 hypothesis_log.md
 
+# Launch record, read by `make review`
+runs.log
+
 # Experiment logs
 /tmp/*.log
 *.log
