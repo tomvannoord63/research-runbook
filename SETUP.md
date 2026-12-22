@@ -30,6 +30,8 @@ Also answer now, because the rest of the setup depends on it:
 - Which questions are **primary vs secondary**, and is the project still a success if the secondary dies?
 - What is the **git workflow** for KEEP/DISCARD?
 
+Also name the **owner** and set `REVIEW_LIMIT` at the top of the project's Makefile once step 3 creates it (intake #28–29).
+
 Write the answers into `CLAUDE.md` as you go.
 
 ---
@@ -106,8 +108,9 @@ Targets, and what each is for:
 |---|---|
 | `make selftest` | 0 — verify the harness before the first run (step 7) |
 | `make brief` | 1 — Current Best / Ruled Out / Open Questions |
+| `make review` | 10 — experiments awaiting the owner |
 | `make smoke EXP=<n>` | 4 — cheap sanity run, always before `exp` |
-| `make exp EXP=<n>` | 5 — the run |
+| `make exp EXP=<n>` | 5 — the run; refuses once `REVIEW_LIMIT` experiments are unreviewed |
 | `make monitor-cmd EXP=<n>` | 5 — reprint the Monitor command |
 | `make gates-exp EXP=<n>` | 7 — every gate + verdict, non-zero exit on any FAIL |
 | `make status-exp` / `result-exp` / `diag-exp` | 7 — inspection |
@@ -129,6 +132,7 @@ It synthesizes a log containing every line format in the contract — using *you
 - `diag-exp` extracts your `<DOMAIN>_DIAG:` lines
 - `gates-exp` counts PASS and FAIL correctly, and **exits non-zero** when a gate fails
 - `gates-exp` **also exits non-zero** on a missing log, on a log with no `GATE:` lines, and on a verdict that is neither PASS nor FAIL
+- `review-check` blocks at `REVIEW_LIMIT`, and an entry marked REVIEWED with no owner account still counts as unreviewed
 - `hypothesis_log.md` is gitignored
 
 Non-zero exit if any check fails, so it drops straight into CI.
@@ -151,7 +155,7 @@ Every parsing bug you find here is one you would otherwise have found at the end
 7. Collect. make gates-exp
 8. Append to hypothesis_log.md
 9. KEEP → commit. DISCARD → git restore
-10. Repeat
+10. Repeat, until REVIEW_LIMIT entries await review. Then the owner reviews
 ```
 
 **Step 5, mechanically** (Claude Code):
@@ -163,6 +167,20 @@ Every parsing bug you find here is one you would otherwise have found at the end
 **Step 6 is where the loop earns its name.** Waiting is the budget you spend on thinking. Analyze the previous result properly, draft the next hypothesis, look at actual samples rather than only aggregate scores.
 
 **Step 9 is not optional and is the step people drop.** The log is gitignored precisely so `git restore` can throw away a failed experiment's code while the record of why survives. Skip the write-up and you have thrown away the only durable output of a failed run.
+
+**Step 10 is where a person catches up with the loop.** For each pending entry, the owner:
+
+1. Reads **Explanation**, then follows **Check it yourself** to the evidence, including the samples.
+2. Writes **Owner account** in their own words: why the evidence supports the verdict, and what would change their mind.
+3. Sets **Review** to `REVIEWED <name> <date>`.
+
+If you can't write step 2, don't sign. Tell the agent what is unclear; the entry stays pending. Don't ask the agent to draft the account, because writing it is how you find out whether you understood.
+
+**Before a result moves to a more expensive phase**, present the evidence and take questions from someone with relevant expertise. If nobody is available, have the agent question you. Log the answers, and carry anything you couldn't answer into Open Questions.
+
+**Every few experiments, do some of the research yourself.** Write the hypothesis, or fill in **Owner prediction** before you see the result. A wrong prediction shows you where your understanding is thin, and the practice keeps your judgment sharp enough to review the rest.
+
+The agent can keep working between reviews, so this costs autonomy only when understanding falls behind. If you keep hitting the limit, slow the loop or ask for clearer entries before you raise it. The check can't tell who typed the review; it relies on the rules in `CLAUDE.md` and on the owner being honest.
 
 ---
 

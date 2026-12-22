@@ -38,11 +38,16 @@ TRAIN         ?= train.py
 EVAL          ?= evaluate.py
 PROBE         ?= probe.py
 
+# How many experiments may await the owner's review before `make exp` refuses to launch.
+# 1 = review every run before the next. The owner sets this; the agent never overrides it.
+REVIEW_LIMIT  ?= 3
+HLOG          ?= hypothesis_log.md
+
 WANDB_FLAG := $(if $(filter 1,$(WANDB)),--wandb --wandb-project $(WANDB_PROJECT) --wandb-name $(EXP),)
 MAKE_Q     := $(MAKE) -s --no-print-directory
 
 .PHONY: help setup brief exp smoke probe eval monitor-cmd status-exp result-exp \
-        diag-exp gates-exp selftest logs ps kill-exp guard-EXP
+        diag-exp gates-exp review review-check selftest logs ps kill-exp guard-EXP
 
 # --- help --------------------------------------------------------------------------
 help: ## Show this help
@@ -60,6 +65,7 @@ setup: ## Install dependencies
 brief: ## Session bootstrap: Current Best, Ruled Out, Open Questions. Loop step 1
 	@test -f hypothesis_log.md || { echo "no hypothesis_log.md — see research-runbook/SETUP.md"; exit 1; }
 	@awk '/^## (Current Best|Ruled Out|Open Questions)/,/^---$$/' hypothesis_log.md
+	@$(MAKE) -s --no-print-directory review
 
 # --- guards ------------------------------------------------------------------------
 guard-EXP:
@@ -84,11 +90,39 @@ define require_log
 	  echo ""; exit 1; }
 endef
 
+# --- human review ------------------------------------------------------------------
+# An experiment counts as reviewed only when its entry has BOTH a filled-in
+# "**Review**: REVIEWED <name> <date>" and an "**Owner account**:" with text on that line.
+# Anything else, including a missing field, is unreviewed.
+define UNREVIEWED
+awk 'function flush() { if (entry != "" && !(rev && acct)) print "    " entry; entry = "" } \
+  /^(## |### |---)/ { flush() } \
+  /^### Experiment [0-9]/ { entry = substr($$0, 5); rev = 0; acct = 0 } \
+  /^\*\*Review\*\*: REVIEWED [^ []/ { rev = 1 } \
+  /^\*\*Owner account\*\*: *[^ []/ { acct = 1 } \
+  END { flush() }' "$(HLOG)"
+endef
+
+review: ## Experiments still waiting for the owner's review
+	@test -f "$(HLOG)" || { echo "  no $(HLOG)"; exit 1; }
+	@out=$$($(UNREVIEWED)) || exit 1; \
+	 if [ -z "$$out" ]; then echo "  Awaiting owner review: none"; exit 0; fi; \
+	 echo "  Awaiting owner review (make exp stops at $(REVIEW_LIMIT)):"; echo "$$out"
+
+review-check: ## Non-zero exit once REVIEW_LIMIT experiments are unreviewed. Runs before exp
+	@test -f "$(HLOG)" || { echo "  no $(HLOG)"; exit 1; }
+	@out=$$($(UNREVIEWED)) || exit 1; \
+	 n=$$(printf '%s' "$$out" | grep -c . || true); \
+	 [ "$$n" -lt "$(REVIEW_LIMIT)" ] || { \
+	   echo ""; echo "  $$n unreviewed, limit $(REVIEW_LIMIT). Not launching."; echo "$$out"; \
+	   echo "  The owner reviews these in $(HLOG) before the next full run."; \
+	   echo ""; exit 1; }
+
 # --- running -----------------------------------------------------------------------
 # Launch these from the agent with the Bash tool and run_in_background:true — never with
 # a shell '&', which detaches the job into invisibility (no completion notification).
 
-exp: guard-EXP ## Full run. make exp EXP=<name> [WANDB=1]
+exp: guard-EXP review-check ## Full run. make exp EXP=<name> [WANDB=1]
 	$(call require,$(TRAIN),The training entry point.)
 	@$(MAKE) --no-print-directory monitor-cmd EXP=$(EXP)
 	$(PY) -u $(TRAIN) --exp $(EXP) $(WANDB_FLAG) $(ARGS) 2>&1 | tee $(LOG)
@@ -196,10 +230,18 @@ selftest: ## Verify the log contract parses and that gates fail closed. Setup st
 	 if $(MAKE_Q) gates-exp EXP=selftest-badverdict >/dev/null 2>&1; \
 	   then say 1 "gates-exp exits non-zero on an unrecognized verdict"; \
 	   else say 0 "gates-exp exits non-zero on an unrecognized verdict"; fi; \
+	 printf '%s\n' "### Experiment 1 — done" "**Review**: REVIEWED Ada 2026-01-01" "**Owner account**: because" \
+	   "### Experiment 2 — no account" "**Review**: REVIEWED Ada 2026-01-01" "**Owner account**:" \
+	   "### Experiment 3 — pending" "**Review**: PENDING" "---" > "$$base-review.log"; \
+	 if $(MAKE_Q) review-check HLOG="$$base-review.log" REVIEW_LIMIT=2 >/dev/null 2>&1; \
+	   then say 1 "review-check blocks at the limit; REVIEWED without an account is unreviewed"; \
+	   else say 0 "review-check blocks at the limit; REVIEWED without an account is unreviewed"; fi; \
+	 $(MAKE_Q) review-check HLOG="$$base-review.log" REVIEW_LIMIT=3 >/dev/null 2>&1; \
+	   say $$? "review-check allows runs under the limit; reviewed entries clear"; \
 	 if git check-ignore -q hypothesis_log.md 2>/dev/null; \
 	   then say 0 "hypothesis_log.md is gitignored"; \
 	   else say 1 "hypothesis_log.md is gitignored"; fi; \
-	 rm -f "$$base.log" "$$base-nogates.log" "$$base-badverdict.log"; \
+	 rm -f "$$base.log" "$$base-nogates.log" "$$base-badverdict.log" "$$base-review.log"; \
 	 echo; \
 	 if [ "$$rc" -eq 0 ]; \
 	   then echo "  harness verified — the contract parses and the gate fails closed."; \

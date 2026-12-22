@@ -51,6 +51,11 @@ novelty is not the obvious part, say which part it is not.]
 becomes] — and that is a success, not a failure. **Never let secondary-question work
 block or reorder primary-question work.**
 
+### Owner
+
+**[Name]** is accountable for this project's conclusions. The agent runs experiments and
+argues for interpretations; the owner decides what the project believes.
+
 ### Phases
 
 | Phase | Content | Duration |
@@ -84,7 +89,8 @@ after is upside.]
 
 ```bash
 make selftest                  # verify the log contract parses; gates fail closed
-make brief                     # Current Best / Ruled Out / Open Questions
+make brief                     # Current Best / Ruled Out / Open Questions / awaiting review
+make review                    # experiments the owner has not reviewed yet
 make smoke EXP=<name>          # cheap sanity run — always before exp
 make exp EXP=<name> WANDB=1    # full run
 make monitor-cmd EXP=<name>    # reprint log path + Monitor command
@@ -173,10 +179,11 @@ print(f"[BENCH]: score={s:.4f} control={c:.4f} ...")
 6. While waiting: plan the next experiment or analyze prior results. **Never block on
    `sleep`** — it burns context for nothing.
 7. Collect results. `make gates-exp`.
-8. Append to `hypothesis_log.md`.
+8. Append to `hypothesis_log.md`, including the explanation fields. Leave Review `PENDING`.
 9. **KEEP → commit. DISCARD → `git restore`.** This is precisely why the log is
    gitignored: it survives the reset that throws the code away.
-10. Repeat.
+10. Repeat until `make exp` refuses because too many experiments await review. Then stop
+    launching and help the owner review. See "Human Understanding" below.
 
 ### Log entry format
 
@@ -184,18 +191,65 @@ print(f"[BENCH]: score={s:.4f} control={c:.4f} ...")
 ### Experiment N — YYYY-MM-DD
 **Phase**:
 **Hypothesis**: [specific predicted direction]
+**Owner prediction**: [optional, owner only, written before the result is known]
 **Change**: [exact config/code change]
 **Result**: [the machine-parseable lines]
 **Gates**: [gate_id: PASS|FAIL for every gate this run touches]
 **Verdict**: KEEP / DISCARD
 **Interpretation**: [why did this happen?]
 **Next**: [what this implies for the next run]
+**Explanation**: [3-5 sentences, plain language, for someone who has not read the code: what was done, what
+happened, why you think so, and the weakest link in that reasoning]
+**Check it yourself**: [the shortest path to the evidence: commands, file:line, 2-3 samples]
+**Would change this conclusion**: [a specific observation that would show it is wrong]
+**Review**: PENDING
+**Owner account**:
 ```
 
 `hypothesis_log.md` also carries **Current Best**, **Ruled Out**, and **Open Questions**.
 Keep them current — Ruled Out is what stops a later session re-running a dead end, and it
 only works if failures get written down as carefully as successes. Be specific, and record
 the *interpretation*, which outlasts the number.
+
+### Human Understanding
+
+This loop has two outputs: results, and a person who understands them. **A result the owner
+cannot explain is not finished**, however good the number is.
+
+- **Reviews belong to the owner.** Never fill in or edit `Review`, `Owner account` or
+  `Owner prediction`, never draft the account for them to paste, and never raise
+  `REVIEW_LIMIT` or bypass `make exp` to keep going. The check is a tripwire, not a lock; it works because you respect it.
+- **Unreviewed means provisional.** KEEP still commits, but say "provisional" in the commit
+  message and in Current Best. Nothing moves to Settled, and nothing is reported outside
+  the project as a finding, until its entry is reviewed.
+- **Write to be checked, not to persuade.** Lead with the claim, then the evidence, then the
+  weakest link. Separate what was measured from what you infer. Define project terms.
+- **Keep it short.** An explanation is 3-5 sentences; put detail behind **Check it
+  yourself**. Long entries get skimmed, and skimmed entries get rubber-stamped.
+- **Prefer work that can be checked.** Between two approaches with similar expected results,
+  take the one the owner can verify more easily. If you choose the opaque one, say what
+  understanding it costs.
+- **Test the explanation cold.** Before asking for review, give only the log entry to a fresh
+  agent, ideally a smaller model. Ask it to restate the claim, find the evidence, and name
+  what would refute it. If it can't, rewrite. This screens explanations; it never counts
+  as the owner's review.
+- **Confusion is a defect in the explanation.** When the owner disagrees or can't follow,
+  record that as a new note below the entry, then explain it differently or run the
+  experiment that would settle it.
+- **Questions before scaling up.** Before a result moves to a more expensive phase, the
+  owner presents the evidence and answers questions from someone with relevant expertise.
+  If nobody is available, you ask: the hardest questions you have, one at a time, without
+  supplying the answers. Log the questions and answers. An unanswered question is an Open
+  Question, and the owner decides whether it blocks the move.
+- **Keep the owner's judgment in use.** Every few experiments, invite the owner to write the
+  hypothesis, or to fill in `Owner prediction` before the result is known. Don't share your
+  own prediction first. When theirs is wrong, explain that gap first.
+- **Keep parallel agents inspectable.** Each gets its own `EXP` name and log. Record what it
+  was asked, what it returned, and what you used. No conclusion may rest on an agent's
+  output that the owner cannot open and read.
+
+While blocked on review you may analyze, run `make smoke`, improve explanations, and draft
+the next hypothesis. You may not launch full runs.
 
 ### Practices that earn their place here
 
@@ -230,7 +284,11 @@ changing one means re-measuring the baseline from scratch.
 - **[Precision.]** Never compare a baseline at one precision to a treatment at another.
 - **[Fixed probe / item sets.]**
 - **[The measured baseline numbers.]**
-- **`hypothesis_log.md`** — append only, never delete or rewrite entries.
+- **`hypothesis_log.md`** — append only, never delete or rewrite entries. One
+  exception: you may revise `Explanation` and `Check it yourself` while Review is `PENDING`,
+  never the result, gates or verdict. `Review`,
+  `Owner account` and `Owner prediction` are written by the owner only.
+- **`REVIEW_LIMIT`** — set by the owner.
 
 <!-- Prose is the weak version. Mechanize it (committed config hash + `make freeze-check`)
      as soon as the configs exist. -->
